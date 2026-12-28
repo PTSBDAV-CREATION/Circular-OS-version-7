@@ -1,4 +1,4 @@
-name: Build Circular OS 7.0 ISO
+name: Build Circular OS 7.0 ISO (HWE 7.0)
 
 on:
   workflow_dispatch:
@@ -28,12 +28,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Free disk space on runner
+      - name: Free runner disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost || true
           df -h
 
-      - name: Locate or unzip Circular OS project
+      - name: Locate or extract Circular OS 7.0 project
         id: locate
         env:
           INPUT_ZIP: ${{ inputs.zip_filename }}
@@ -65,10 +65,9 @@ jobs:
             echo "ERROR: build-iso.sh not found inside $ZIP." >&2
             exit 1
           fi
-          PROJ_DIR="$(dirname "$(dirname "$FOUND")")"
-          echo "proj_dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+          echo "proj_dir=$(dirname "$(dirname "$FOUND")")" >> "$GITHUB_OUTPUT"
 
-      - name: Normalize script permissions & run verification suite
+      - name: Normalize permissions & run verification suite
         run: |
           PROJ="${{ steps.locate.outputs.proj_dir }}"
           chmod +x "$PROJ"/build/*.sh "$PROJ"/src/scripts/* "$PROJ"/tests/verify_project.py
@@ -83,7 +82,7 @@ jobs:
             debootstrap squashfs-tools xorriso isolinux syslinux-common \
             grub-efi-amd64-bin grub-common mtools dosfstools ubuntu-keyring
 
-      - name: Build Circular OS 7.0 hybrid BIOS/UEFI ISO (with driver & ownership gates)
+      - name: Build Circular OS 7.0 ISO (HWE 7.0)
         env:
           SQUASH_COMP_INPUT: ${{ inputs.squash_comp }}
         run: |
@@ -94,16 +93,20 @@ jobs:
           RUNNER_UID="$(id -u)"
           sudo env MTOOLS_SKIP_CHECK=1 BUILD_UID="$RUNNER_UID" bash build/build-iso.sh
 
+      - name: Upload DKMS build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circular-os-v7.0-dkms-failure-logs
+          path: ${{ steps.locate.outputs.proj_dir }}/work/rootfs/var/lib/dkms/**/make.log
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Write build summary
         run: |
           OUT="${{ steps.locate.outputs.proj_dir }}/out"
           {
-            echo "## Circular OS 7.0 ISO Build Complete"
-            echo ""
-            echo "### Passed Build Gates"
-            echo "- \`tests/verify_project.py\` (static invariants + 9 netstate unit tests)"
-            echo "- \`build/gate-drivers.sh\` (HWE kernel headers, \`broadcom-sta-dkms >= 6.30.223.271-23ubuntu1.3\`, \`modinfo\` all wireless modules, Broadcom blacklist fix, MOK private key removal)"
-            echo "- \`build/gate-ownership.sh\` (zero leaked build UIDs, zero world-writable files in \`/etc\` & \`/usr\`, \`visudo -cf\` on all sudoers files)"
+            echo "## Circular OS 7.0 ISO Build Complete (HWE 7.0)"
             echo ""
             echo "### Artifacts"
             echo '```'
